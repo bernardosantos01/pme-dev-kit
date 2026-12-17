@@ -60,13 +60,21 @@ criar_federada "github-pull-requests" "repo:$REPO:pull_request"
 
 echo "5/5 Permissões"
 SA_ID=$(az storage account show -n "$SA" -g "$RG" --query id -o tsv)
-az role assignment create --assignee "$APP_ID" --role "Contributor" --scope "/subscriptions/$SUB" -o none 2>/dev/null || true
-az role assignment create --assignee "$APP_ID" --role "Storage Blob Data Contributor" --scope "$SA_ID" -o none 2>/dev/null || true
+atribuir() {
+  # A identidade acabada de criar pode demorar uns segundos a ficar visível: tenta até 6 vezes.
+  for i in 1 2 3 4 5 6; do
+    if az role assignment create --assignee "$APP_ID" --role "$1" --scope "$2" -o none 2>/dev/null; then return 0; fi
+    sleep 10
+  done
+  echo "Não foi possível atribuir a permissão $1. Corra o script outra vez." >&2; exit 1
+}
+atribuir "Contributor" "/subscriptions/$SUB"
+atribuir "Storage Blob Data Contributor" "$SA_ID"
 
 cat <<FIM
 
-Pronto. Configure estas variáveis no repositório GitHub
-(Settings > Secrets and variables > Actions > separador Variables), ou envie-as a quem gere o repositório:
+Pronto. Estes valores vão para as variáveis do repositório GitHub
+(Settings > Secrets and variables > Actions > separador Variables):
 
 AZURE_CLIENT_ID=$APP_ID
 AZURE_TENANT_ID=$TENANT
