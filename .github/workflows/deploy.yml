@@ -17,9 +17,13 @@ concurrency:
 env:
   # Cliente a publicar: pasta em clients/ e ficheiro infra/clientes/<cliente>.tfvars
   CLIENTE: ${{ vars.CLIENTE || 'demo' }}
-  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  # Identificadores da ligação ao Azure (não são secretos: o login OIDC só funciona a partir deste repositório).
+  # Criados por infra/bootstrap/ligar-github-azure.sh. Uma variável do repositório com o mesmo nome tem prioridade.
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || '829a783b-5ba3-454b-ace5-c53512c35bf6' }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID || 'fc90d0c2-58ef-4724-8a85-7a62b4ff068f' }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || 'f249b335-e9d7-4af5-b6d6-dc36652defb6' }}
+  TFSTATE_RG: ${{ vars.TFSTATE_RG || 'rg-pme-tfstate' }}
+  TFSTATE_ACCOUNT: ${{ vars.TFSTATE_ACCOUNT || 'stpmetff249b335e9d7' }}
   ARM_USE_OIDC: "true"
 
 jobs:
@@ -51,8 +55,6 @@ jobs:
   infraestrutura:
     name: Infraestrutura (Terraform)
     needs: testes
-    # Só corre depois de o Azure estar ligado (variáveis criadas pelo script infra/bootstrap).
-    if: vars.AZURE_CLIENT_ID != ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -68,8 +70,8 @@ jobs:
       - name: terraform init
         run: >
           terraform init -input=false
-          -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}"
-          -backend-config="storage_account_name=${{ vars.TFSTATE_ACCOUNT }}"
+          -backend-config="resource_group_name=${TFSTATE_RG}"
+          -backend-config="storage_account_name=${TFSTATE_ACCOUNT}"
           -backend-config="container_name=tfstate"
           -backend-config="key=${CLIENTE}.tfstate"
           -backend-config="use_oidc=true"
@@ -106,9 +108,9 @@ jobs:
         run: CLIENT="$CLIENTE" npm run pacote
       - uses: azure/login@v3
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ env.ARM_CLIENT_ID }}
+          tenant-id: ${{ env.ARM_TENANT_ID }}
+          subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
       - uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ needs.infraestrutura.outputs.nome_app }}
