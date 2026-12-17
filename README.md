@@ -94,9 +94,9 @@ Tudo corre a partir do GitHub Actions (`.github/workflows/deploy.yml`); nada pre
    `bash ligar-github-azure.sh <dono>/pme-dev-kit`
    Cria o armazenamento do estado do Terraform e uma identidade com login por OIDC (sem palavras-passe no GitHub), e mostra 5 valores.
 2. Esses valores vão para **variáveis** do repositório (Settings > Secrets and variables > Actions > Variables): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TFSTATE_RG`, `TFSTATE_ACCOUNT`. Opcional: `CLIENTE` (por omissão `demo`).
-3. Cada push para `main` corre os testes, o `terraform plan/apply` (`infra/`) e publica a aplicação. Os pull requests só correm testes e o `plan`.
+3. Cada push para `main` corre os testes, o `terraform plan/apply` (`infra/`), constrói a imagem (`Dockerfile`) e publica-a. Os pull requests só correm testes e o `plan`.
 
-O que é criado por cliente (`infra/clientes/<cliente>.tfvars`): App Service Linux B1, PostgreSQL Flexible Server B1ms (16, com `btree_gist`), Application Insights. As migrações correm no arranque da aplicação. Para um cliente real, use `login_demo = false` e configure o Entra ID.
+O que é criado por cliente (`infra/clientes/<cliente>.tfvars`): Azure Container Apps (escala de 0 a 3 réplicas) com um Container Registry Basic, PostgreSQL Flexible Server B1ms (16, com `btree_gist`), Application Insights. As migrações correm no arranque da aplicação. Para um cliente real, use `login_demo = false` e configure o Entra ID.
 
 ## Fora do âmbito do PoC
 

@@ -62,6 +62,8 @@ jobs:
     outputs:
       nome_app: ${{ steps.saidas.outputs.nome_app }}
       url: ${{ steps.saidas.outputs.url }}
+      registo: ${{ steps.saidas.outputs.registo }}
+      grupo: ${{ steps.saidas.outputs.grupo }}
     steps:
       - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v4
@@ -88,6 +90,8 @@ jobs:
         run: |
           echo "nome_app=$(terraform output -raw nome_app)" >> "$GITHUB_OUTPUT"
           echo "url=$(terraform output -raw url)" >> "$GITHUB_OUTPUT"
+          echo "registo=$(terraform output -raw registo)" >> "$GITHUB_OUTPUT"
+          echo "grupo=$(terraform output -raw grupo_recursos)" >> "$GITHUB_OUTPUT"
 
   aplicacao:
     name: Publicar aplicação
@@ -97,24 +101,25 @@ jobs:
     environment:
       name: ${{ vars.CLIENTE || 'demo' }}
       url: ${{ needs.infraestrutura.outputs.url }}
+    env:
+      IMAGEM: ${{ needs.infraestrutura.outputs.registo }}/pme-dev-kit:${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Construir pacote
-        run: CLIENT="$CLIENTE" npm run pacote
       - uses: azure/login@v3
         with:
           client-id: ${{ env.ARM_CLIENT_ID }}
           tenant-id: ${{ env.ARM_TENANT_ID }}
           subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
-      - uses: azure/webapps-deploy@v3
-        with:
-          app-name: ${{ needs.infraestrutura.outputs.nome_app }}
-          package: pacote.zip
+      - name: Construir e enviar a imagem
+        run: |
+          az acr login --name "${{ needs.infraestrutura.outputs.registo }}"
+          docker build --build-arg CLIENT="$CLIENTE" -t "$IMAGEM" .
+          docker push "$IMAGEM"
+      - name: Publicar nova revisão
+        run: |
+          az extension add --name containerapp --upgrade --only-show-errors
+          az containerapp update -n "${{ needs.infraestrutura.outputs.nome_app }}" \
+            -g "${{ needs.infraestrutura.outputs.grupo }}" --image "$IMAGEM" -o none
       - name: Verificar que a aplicação responde
         run: |
           for i in $(seq 1 30); do
