@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
   test: {
     environment: "node",
+    include: ["tests/**/*.test.ts"],
     fileParallelism: false,
     testTimeout: 30_000,
     env: {
