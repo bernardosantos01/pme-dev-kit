@@ -86,6 +86,18 @@ npx playwright install chromium && npm run db:semear && npx playwright test   # 
 npm run simular                       # muitos utilizadores virtuais em simultâneo, com verificação no fim
 ```
 
+## Publicar no Azure
+
+Tudo corre a partir do GitHub Actions (`.github/workflows/deploy.yml`); nada precisa de correr no seu computador.
+
+1. **Uma vez por subscrição**, no Azure Cloud Shell (Bash), com o ficheiro `infra/bootstrap/ligar-github-azure.sh`:
+   `bash ligar-github-azure.sh <dono>/pme-dev-kit`
+   Cria o armazenamento do estado do Terraform e uma identidade com login por OIDC (sem palavras-passe no GitHub), e mostra 5 valores.
+2. Esses valores vão para **variáveis** do repositório (Settings > Secrets and variables > Actions > Variables): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TFSTATE_RG`, `TFSTATE_ACCOUNT`. Opcional: `CLIENTE` (por omissão `demo`).
+3. Cada push para `main` corre os testes, o `terraform plan/apply` (`infra/`) e publica a aplicação. Os pull requests só correm testes e o `plan`.
+
+O que é criado por cliente (`infra/clientes/<cliente>.tfvars`): App Service Linux B1, PostgreSQL Flexible Server B1ms (16, com `btree_gist`), Application Insights. As migrações correm no arranque da aplicação. Para um cliente real, use `login_demo = false` e configure o Entra ID.
+
 ## Fora do âmbito do PoC
 
-Importação de Excel, anexos (recibos) nas despesas, infraestrutura Terraform e o ecrã de administração da configuração. Estão no plano técnico, para as próximas fases.
+Importação de Excel, anexos (recibos) nas despesas e o ecrã de administração da configuração. Estão no plano técnico, para as próximas fases.

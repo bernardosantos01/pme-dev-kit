@@ -1,0 +1,123 @@
+name: Testes e deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # login no Azure por OIDC, sem palavras-passe guardadas
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Cliente a publicar: pasta em clients/ e ficheiro infra/clientes/<cliente>.tfvars
+  CLIENTE: ${{ vars.CLIENTE || 'demo' }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+
+jobs:
+  testes:
+    name: Testes
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pme_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/pme_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  infraestrutura:
+    name: Infraestrutura (Terraform)
+    needs: testes
+    # Só corre depois de o Azure estar ligado (variáveis criadas pelo script infra/bootstrap).
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    outputs:
+      nome_app: ${{ steps.saidas.outputs.nome_app }}
+      url: ${{ steps.saidas.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}"
+          -backend-config="storage_account_name=${{ vars.TFSTATE_ACCOUNT }}"
+          -backend-config="container_name=tfstate"
+          -backend-config="key=${CLIENTE}.tfstate"
+          -backend-config="use_oidc=true"
+          -backend-config="use_azuread_auth=true"
+      - run: terraform fmt -check -recursive
+      - run: terraform validate
+      - name: terraform plan
+        run: terraform plan -input=false -var-file="clientes/${CLIENTE}.tfvars" -out=plano.tfplan
+      - name: terraform apply
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: terraform apply -input=false plano.tfplan
+      - id: saidas
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          echo "nome_app=$(terraform output -raw nome_app)" >> "$GITHUB_OUTPUT"
+          echo "url=$(terraform output -raw url)" >> "$GITHUB_OUTPUT"
+
+  aplicacao:
+    name: Publicar aplicação
+    needs: infraestrutura
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ vars.CLIENTE || 'demo' }}
+      url: ${{ needs.infraestrutura.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Construir pacote
+        run: CLIENT="$CLIENTE" npm run pacote
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ needs.infraestrutura.outputs.nome_app }}
+          package: pacote.zip
+      - name: Verificar que a aplicação responde
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ needs.infraestrutura.outputs.url }}/login" || true)
+            if [ "$code" = "200" ]; then echo "OK: ${{ needs.infraestrutura.outputs.url }}"; exit 0; fi
+            echo "Ainda a arrancar ($code)…"; sleep 10
+          done
+          echo "A aplicação não respondeu em 5 minutos"; exit 1

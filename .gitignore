@@ -45,3 +45,9 @@ next-env.d.ts
 /test-results
 /playwright-report
 /e2e/capturas
+
+# terraform
+.terraform/
+.terraform.lock.hcl
+*.tfplan
+pacote.zip

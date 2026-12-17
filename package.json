@@ -12,7 +12,9 @@
     "db:gerar": "drizzle-kit generate",
     "db:migrar": "tsx --env-file=.env scripts/migrar.ts",
     "db:semear": "tsx --env-file=.env scripts/semear.ts",
-    "simular": "tsx --env-file=.env scripts/simular-utilizadores.ts"
+    "simular": "tsx --env-file=.env scripts/simular-utilizadores.ts",
+    "build:arranque": "esbuild scripts/arranque.ts --bundle --platform=node --target=node22 --outfile=.next/standalone/arranque.js --alias:@=./src --log-level=warning",
+    "pacote": "npm run build && npm run build:arranque && bash scripts/empacotar.sh"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -33,6 +35,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
