@@ -55,8 +55,11 @@ criar_federada() {
     }"
   fi
 }
-criar_federada "github-main" "repo:$REPO:ref:refs/heads/main"
-criar_federada "github-pull-requests" "repo:$REPO:pull_request"
+# O GitHub pode apresentar o sujeito com os ids imutáveis (dono@id/repo@id). Passe-o como 3.º argumento,
+# por exemplo bernardosantos01@65138478/pme-dev-kit@1500941165; por omissão usa o nome simples.
+SUJEITO="${3:-$REPO}"
+criar_federada "github-main" "repo:$SUJEITO:ref:refs/heads/main"
+criar_federada "github-pull-requests" "repo:$SUJEITO:pull_request"
 
 echo "5/5 Permissões"
 SA_ID=$(az storage account show -n "$SA" -g "$RG" --query id -o tsv)

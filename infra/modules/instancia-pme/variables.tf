@@ -16,7 +16,7 @@ variable "ambiente" {
 variable "regiao" {
   description = "Região Azure (dados na UE)."
   type        = string
-  default     = "westeurope"
+  default     = "northeurope"
 }
 
 variable "regiao_bd" {
