@@ -1,0 +1,17 @@
+# Serviços de desenvolvimento: base de dados e um "apanha-emails" local.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pme
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/criar-bd-teste.sql:/docker-entrypoint-initdb.d/criar-bd-teste.sql
+    command: ["postgres", "-c", "max_connections=300"]
+  mailpit:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"] # SMTP e interface web em http://localhost:8025
+volumes:
+  pgdata:
