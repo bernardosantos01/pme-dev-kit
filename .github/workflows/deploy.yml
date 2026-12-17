@@ -98,9 +98,7 @@ jobs:
     needs: infraestrutura
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: ${{ vars.CLIENTE || 'demo' }}
-      url: ${{ needs.infraestrutura.outputs.url }}
+    # Sem "environment:" de GitHub: mudaria o sujeito OIDC e o login no Azure seria recusado.
     env:
       IMAGEM: ${{ needs.infraestrutura.outputs.registo }}/pme-dev-kit:${{ github.sha }}
     steps:
