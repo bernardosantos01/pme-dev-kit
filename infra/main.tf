@@ -26,7 +26,7 @@ variable "ambiente" {
 }
 variable "regiao" {
   type    = string
-  default = "westeurope"
+  default = "northeurope"
 }
 variable "regiao_bd" {
   type    = string

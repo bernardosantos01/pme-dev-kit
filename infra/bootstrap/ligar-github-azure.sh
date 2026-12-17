@@ -12,7 +12,7 @@
 set -euo pipefail
 
 REPO="${1:?Indique o repositório: bash ligar-github-azure.sh dono/repositorio}"
-REGIAO="${2:-westeurope}"
+REGIAO="${2:-northeurope}"
 NOME_APP="github-pme-dev-kit"
 RG="rg-pme-tfstate"
 
@@ -27,7 +27,7 @@ for p in Microsoft.Web Microsoft.DBforPostgreSQL Microsoft.Insights Microsoft.Op
 done
 
 echo "2/5 Estado do Terraform: $SA"
-az group create -n "$RG" -l "$REGIAO" -o none
+az group show -n "$RG" -o none 2>/dev/null || az group create -n "$RG" -l "$REGIAO" -o none
 if ! az storage account show -n "$SA" -g "$RG" -o none 2>/dev/null; then
   az storage account create -n "$SA" -g "$RG" -l "$REGIAO" --sku Standard_LRS --min-tls-version TLS1_2 \
     --allow-blob-public-access false -o none
