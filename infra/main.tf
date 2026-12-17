@@ -11,6 +11,8 @@ terraform {
 }
 
 provider "azurerm" {
+  # Serviços extra a registar na subscrição (os básicos já são registados pelo provider).
+  resource_providers_to_register = ["Microsoft.App", "Microsoft.ContainerRegistry"]
   features {
     resource_group {
       prevent_deletion_if_contains_resources = true

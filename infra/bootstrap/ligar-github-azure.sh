@@ -22,7 +22,7 @@ SA="stpmetf$(echo "$SUB" | tr -d '-' | cut -c1-12)"
 echo "Subscrição: $(az account show --query name -o tsv) ($SUB)"
 
 echo "1/5 A registar os serviços Azure usados (pode demorar 1 a 2 minutos)…"
-for p in Microsoft.Web Microsoft.DBforPostgreSQL Microsoft.Insights Microsoft.OperationalInsights Microsoft.Storage; do
+for p in Microsoft.App Microsoft.ContainerRegistry Microsoft.DBforPostgreSQL Microsoft.Insights Microsoft.OperationalInsights Microsoft.Storage; do
   az provider register --namespace "$p" --wait -o none
 done
 
