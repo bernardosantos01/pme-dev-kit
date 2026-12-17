@@ -32,9 +32,13 @@ variable "regiao_bd" {
   type    = string
   default = ""
 }
-variable "plano_app" {
-  type    = string
-  default = "B1"
+variable "min_replicas" {
+  type    = number
+  default = 1
+}
+variable "max_replicas" {
+  type    = number
+  default = 3
 }
 variable "login_demo" {
   type    = bool
@@ -42,15 +46,17 @@ variable "login_demo" {
 }
 
 module "instancia" {
-  source     = "./modules/instancia-pme"
-  cliente    = var.cliente
-  ambiente   = var.ambiente
-  regiao     = var.regiao
-  regiao_bd  = var.regiao_bd
-  plano_app  = var.plano_app
-  login_demo = var.login_demo
+  source       = "./modules/instancia-pme"
+  cliente      = var.cliente
+  ambiente     = var.ambiente
+  regiao       = var.regiao
+  regiao_bd    = var.regiao_bd
+  min_replicas = var.min_replicas
+  max_replicas = var.max_replicas
+  login_demo   = var.login_demo
 }
 
 output "url" { value = module.instancia.url }
 output "nome_app" { value = module.instancia.nome_app }
 output "grupo_recursos" { value = module.instancia.grupo_recursos }
+output "registo" { value = module.instancia.registo }

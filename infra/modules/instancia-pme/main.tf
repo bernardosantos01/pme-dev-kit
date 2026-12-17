@@ -97,74 +97,133 @@ resource "azurerm_application_insights" "ai" {
   tags                = local.etiquetas
 }
 
-# ---------- Aplicação ----------
+# ---------- Aplicação (Azure Container Apps) ----------
+# Container Apps em vez de App Service: não usa a quota de App Service (0 em subscrições novas),
+# tem escalão gratuito mensal e escala sozinho (de 0 até max_replicas).
 
-resource "azurerm_service_plan" "plano" {
-  name                = "asp-${local.nome}"
+resource "azurerm_container_registry" "acr" {
+  name                = "acrpme${var.cliente}${random_string.sufixo.result}"
   resource_group_name = azurerm_resource_group.rg.name
   location            = var.regiao
-  os_type             = "Linux"
-  sku_name            = var.plano_app
-  tags                = local.etiquetas
+  sku                 = "Basic"
+  # PoC: a Container App lê a imagem com a conta de administração do registo (guardada como segredo da app).
+  # Produção: identidade gerida com o papel AcrPull.
+  admin_enabled = true
+  tags          = local.etiquetas
+}
+
+resource "azurerm_container_app_environment" "ambiente" {
+  name                       = "cae-${local.nome}"
+  resource_group_name        = azurerm_resource_group.rg.name
+  location                   = var.regiao
+  logs_destination           = "log-analytics"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.logs.id
+  tags                       = local.etiquetas
 }
 
 locals {
-  url_bd = "postgres://pmeadmin:${random_password.bd.result}@${azurerm_postgresql_flexible_server.bd.fqdn}:5432/pme?sslmode=require"
-  definicoes_entra = var.entra == null ? {} : {
+  nome_app = "ca-${local.nome}"
+  url_app  = "https://${local.nome_app}.${azurerm_container_app_environment.ambiente.default_domain}"
+  url_bd   = "postgres://pmeadmin:${random_password.bd.result}@${azurerm_postgresql_flexible_server.bd.fqdn}:5432/pme?sslmode=require"
+  definicoes = merge({
+    CLIENT                                = var.cliente
+    DATABASE_POOL                         = "10"
+    AUTH_TRUST_HOST                       = "true"
+    DEMO_LOGIN                            = tostring(var.login_demo)
+    APP_URL                               = local.url_app
+    APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.ai.connection_string
+    NODE_ENV                              = "production"
+    PORT                                  = "3000"
+    HOSTNAME                              = "0.0.0.0"
+    }, var.entra == null ? {} : {
     AUTH_MICROSOFT_ENTRA_ID_ID     = var.entra.client_id
-    AUTH_MICROSOFT_ENTRA_ID_SECRET = var.entra.client_secret
     AUTH_MICROSOFT_ENTRA_ID_ISSUER = var.entra.issuer
-  }
+  })
+  segredos = merge({
+    "database-url" = local.url_bd
+    "auth-secret"  = random_password.auth.result
+    }, var.entra == null ? {} : {
+    "entra-secret" = var.entra.client_secret
+  })
+  variaveis_segredo = merge({
+    DATABASE_URL = "database-url"
+    AUTH_SECRET  = "auth-secret"
+    }, var.entra == null ? {} : {
+    AUTH_MICROSOFT_ENTRA_ID_SECRET = "entra-secret"
+  })
 }
 
-resource "azurerm_linux_web_app" "app" {
-  name                = "app-${local.nome}-${random_string.sufixo.result}"
-  resource_group_name = azurerm_resource_group.rg.name
-  location            = var.regiao
-  service_plan_id     = azurerm_service_plan.plano.id
-  https_only          = true
-  tags                = local.etiquetas
+resource "azurerm_container_app" "app" {
+  name                         = local.nome_app
+  resource_group_name          = azurerm_resource_group.rg.name
+  container_app_environment_id = azurerm_container_app_environment.ambiente.id
+  revision_mode                = "Single"
+  tags                         = local.etiquetas
 
-  site_config {
-    always_on           = var.plano_app != "F1"
-    ftps_state          = "Disabled"
-    minimum_tls_version = "1.2"
-    http2_enabled       = true
-    # Aplica migrações (e dados de demonstração, se ativos) e arranca o servidor Next.js.
-    app_command_line                  = "node arranque.js && node server.js"
-    health_check_path                 = "/login"
-    health_check_eviction_time_in_min = 5
+  registry {
+    server               = azurerm_container_registry.acr.login_server
+    username             = azurerm_container_registry.acr.admin_username
+    password_secret_name = "acr-password"
+  }
 
-    application_stack {
-      node_version = "22-lts"
+  secret {
+    name  = "acr-password"
+    value = azurerm_container_registry.acr.admin_password
+  }
+
+  dynamic "secret" {
+    for_each = local.segredos
+    content {
+      name  = secret.key
+      value = secret.value
     }
   }
 
-  app_settings = merge({
-    CLIENT                                = var.cliente
-    DATABASE_URL                          = local.url_bd
-    DATABASE_POOL                         = "10"
-    AUTH_SECRET                           = random_password.auth.result
-    AUTH_TRUST_HOST                       = "true"
-    DEMO_LOGIN                            = tostring(var.login_demo)
-    APP_URL                               = "https://app-${local.nome}-${random_string.sufixo.result}.azurewebsites.net"
-    APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.ai.connection_string
-    SCM_DO_BUILD_DURING_DEPLOYMENT        = "false"
-    WEBSITE_RUN_FROM_PACKAGE              = "1"
-    NODE_ENV                              = "production"
-  }, local.definicoes_entra)
+  ingress {
+    external_enabled = true
+    target_port      = 3000
+    transport        = "auto"
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
 
-  logs {
-    http_logs {
-      file_system {
-        retention_in_days = 7
-        retention_in_mb   = 35
+  template {
+    min_replicas = var.min_replicas
+    max_replicas = var.max_replicas
+
+    container {
+      name = "app"
+      # Imagem provisória: o pipeline publica a imagem real logo a seguir (ver ignore_changes).
+      image  = "mcr.microsoft.com/k8se/quickstart:latest"
+      cpu    = 0.5
+      memory = "1Gi"
+
+      dynamic "env" {
+        for_each = local.definicoes
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
+
+      dynamic "env" {
+        for_each = local.variaveis_segredo
+        content {
+          name        = env.key
+          secret_name = env.value
+        }
+      }
+    }
+
+    http_scale_rule {
+      name                = "pedidos"
+      concurrent_requests = "50"
     }
   }
 
   lifecycle {
-    # O pacote da aplicação é publicado pelo pipeline, não pelo Terraform.
-    ignore_changes = [app_settings["WEBSITE_RUN_FROM_PACKAGE"]]
+    ignore_changes = [template[0].container[0].image]
   }
 }

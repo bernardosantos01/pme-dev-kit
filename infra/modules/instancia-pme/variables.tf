@@ -25,10 +25,16 @@ variable "regiao_bd" {
   default     = ""
 }
 
-variable "plano_app" {
-  description = "SKU do App Service (B1 chega para dezenas de utilizadores)."
-  type        = string
-  default     = "B1"
+variable "min_replicas" {
+  description = "Réplicas mínimas. 0 = desliga quando ninguém usa (grátis, mas o primeiro acesso demora uns segundos)."
+  type        = number
+  default     = 1
+}
+
+variable "max_replicas" {
+  description = "Réplicas máximas quando há muitos utilizadores em simultâneo."
+  type        = number
+  default     = 3
 }
 
 variable "sku_bd" {
